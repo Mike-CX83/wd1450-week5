@@ -108,6 +108,13 @@ aws.s3.BucketCorsConfiguration("site-cors",bucket=site.id,cors_rules=[{
     "allowed_headers":["Accept"],"max_age_seconds":300}])
 
 topic = aws.sns.Topic("alerts",tags=tags)
+inbox = aws.sqs.Queue("alert-inbox", sqs_managed_sse_enabled=True, message_retention_seconds=604800, tags=tags)
+delivery = aws.sqs.QueuePolicy("allow-alert-topic", queue_url=inbox.url, policy=policy([{
+    "Effect":"Allow","Principal":{"Service":"sns.amazonaws.com"},"Action":"sqs:SendMessage",
+    "Resource":inbox.arn,"Condition":{"ArnEquals":{"aws:SourceArn":topic.arn}}}]))
+aws.sns.TopicSubscription("retain-alerts", topic=topic.arn, protocol="sqs", endpoint=inbox.arn,
+    opts=pulumi.ResourceOptions(depends_on=[delivery]))
+pulumi.export("alertInbox", inbox.url)
 if cfg.get("alertEmail"):
     aws.sns.TopicSubscription("email",topic=topic.arn,protocol="email",endpoint=cfg.get("alertEmail"))
 def alarm(name, namespace, metric, dimensions, threshold, stat="Average", periods=2):

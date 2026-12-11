@@ -102,7 +102,7 @@ Push to main or run **Actions → Week 5 build and deploy → Run workflow**. Pu
 * The EC2 instance profile reads two named SecureString parameters, writes to the application log group and host metric namespace, and registers with Session Manager. RDS manages the administrator credential in Secrets Manager. Files containing runtime credentials are root-readable only.
 * The deploy role trusts the named repo on main. It has access to the site bucket, one CloudFront distribution, the instance’s SSH session document, and the alert topic. The runner authorizes its temporary SSH key using EC2 Instance Connect on this instance for the ubuntu user. Protect main and access to Actions secrets.
 * CloudWatch Logs stores API request status and latency, plus frontend load success or failure events, for 14 days. RDS exports PostgreSQL logs. In **Metrics → WD1450/Week5**, graph the sum of Requests for throughput and average or p95 Latency for response time.
-* Alarms cover 5% API errors, EC2 status check failures, CPU at 80%, memory and disk at 85%, RDS CPU at 80%, and 20 database connections. Failed pipelines publish a separate SNS notification. Email delivery requires a confirmed subscription.
+* Alarms cover 5% API errors, EC2 status check failures, CPU at 80%, memory and disk at 85%, RDS CPU at 80%, and 20 database connections. Failed pipelines publish a separate SNS notification. A private SQS queue retains alerts for seven days. Its URL is available with `pulumi stack output alertInbox`. Email delivery requires a confirmed subscription.
 
 ## Verification and screenshots
 
