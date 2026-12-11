@@ -58,6 +58,8 @@ pulumi stack init dev
 pulumi config set aws:profile mike-atlas
 pulumi config set aws:region us-east-2
 pulumi config set repository Mike-CX83/wd1450-week5
+pulumi config set repositoryOwnerId 216079163
+pulumi config set repositoryId 1492967337
 pulumi config set sshPublicKey "$(cat ~/.ssh/wd1450-week5.pub)"
 python3 -m venv venv
 venv/bin/pip install -r requirements.txt

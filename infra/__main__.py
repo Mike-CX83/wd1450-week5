@@ -10,7 +10,8 @@ region = aws.get_region().name
 account = aws.get_caller_identity().account_id
 if region != "us-east-2" or account != "763502980324":
     raise ValueError("Select the WD1450 project and us-east-2 before applying.")
-repo = cfg.require("repository")
+owner, repo = cfg.require("repository").split("/", 1)
+subject = f"repo:{owner}@{cfg.require('repositoryOwnerId')}/{repo}@{cfg.require('repositoryId')}:ref:refs/heads/main"
 prefix = f"wd1450-week5-{pulumi.get_stack()}"
 tags = {"Project": "WD1450", "Week": "5", "Stack": pulumi.get_stack()}
 def policy(statements):
@@ -141,7 +142,7 @@ if not provider:
     provider = aws.iam.OpenIdConnectProvider("github-oidc",url=f"https://{issuer}",client_id_lists=["sts.amazonaws.com"]).arn
 deploy = aws.iam.Role("actions", assume_role_policy=policy([{"Effect":"Allow","Principal":{"Federated":provider},
     "Action":"sts:AssumeRoleWithWebIdentity","Condition":{"StringEquals":{
-    f"{issuer}:aud":"sts.amazonaws.com",f"{issuer}:sub":f"repo:{repo}:ref:refs/heads/main"}}}]))
+    f"{issuer}:aud":"sts.amazonaws.com",f"{issuer}:sub":subject}}}]))
 aws.iam.RolePolicy("actions-policy",role=deploy.id,policy=policy([
     allow("s3:ListBucket",site.arn),allow(["s3:GetObject","s3:PutObject","s3:DeleteObject"],pulumi.Output.concat(site.arn,"/*")),
     allow(["cloudfront:CreateInvalidation","cloudfront:GetInvalidation"],cdn.arn),
