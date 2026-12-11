@@ -75,13 +75,12 @@ jobs:
           fi
       - name: Release the images and static assets
         env:
-          PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOST: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
           umask 077
           export SSH_KEY_FILE="$RUNNER_TEMP/week5.key" SSH_HOSTS_FILE="$RUNNER_TEMP/week5.hosts"
           trap 'rm -f "$SSH_KEY_FILE" "$SSH_HOSTS_FILE"' EXIT
-          printf '%s\n' "$PRIVATE_KEY" >"$SSH_KEY_FILE"
+          ssh-keygen -q -t ed25519 -N '' -f "$SSH_KEY_FILE"
           printf '%s\n' "$KNOWN_HOST" >"$SSH_HOSTS_FILE"
           bash scripts/deploy.sh
       - name: Capture the hosted application

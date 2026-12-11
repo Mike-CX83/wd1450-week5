@@ -27,12 +27,24 @@ curl -fsS http://localhost:3000/api/data
 
 Open [the local app](http://localhost:3000). The browser should show “Hello from the backend!”, “Connected”, and three PostgreSQL records. To stop the local app, run `docker compose down`.
 
+## Deploy from Mike’s Mac
+
+Extract the complete project ZIP if needed, then open Terminal in the project folder and run:
+
+```bash
+bash ./Deploy_Week5.command
+```
+
+The launcher uses the `mike-atlas` AWS profile in Ohio and the `Mike-CX83` GitHub login. It installs missing tools through Homebrew, publishes the public repository, provisions the stack, seeds PostgreSQL and waits for the specific Actions deployment to finish. AWS may charge for resources while they are running. Browser sign-in and the macOS installer may need your input. On success it prints the repository, live site and workflow links and saves both PNG screenshots under `evidence/`.
+
+If interrupted, run the same command on the same Mac. The launcher keeps its Pulumi state, stack passphrase, SSH deployment key and workflow ID in `~/.local/share/wd1450-week5/`. Keep that directory private and backed up. If it detects Week 5 resources owned by a different stack, resume the deployment on the computer holding that stack. For manual inspection of the launcher's stack, run `export PULUMI_BACKEND_URL="file://$HOME/.local/share/wd1450-week5/pulumi-state" PULUMI_CONFIG_PASSPHRASE_FILE="$HOME/.local/share/wd1450-week5/passphrase"` before using Pulumi in `infra/`.
+
 ## Provision AWS
 
 Use Pulumi 3, Python 3.10+, AWS CLI v2, the Session Manager plugin, GitHub CLI, OpenSSH, jq, and PostgreSQL client 15 or newer. Select the Ohio Region in AWS Settings → View all projects → Overview → Additional Info → Region. The stack checks the project ID and Region before creating resources. EC2, public IPv4, RDS, storage, CloudWatch and other resources may incur charges while provisioned.
 
 1. Authenticate and confirm the project. Check your plan in AWS Settings → Billing.
-2. Create a dedicated deployment SSH key outside the repository. Store its private half in GitHub Actions secrets and supply only the public half to Pulumi.
+2. Create a dedicated deployment SSH key outside the repository. Keep the operator private key in the operator environment and supply its public half to Pulumi. Actions generates its own temporary key for each run.
 3. Select a Pulumi state backend. The example below uses your local encrypted stack with a passphrase stored separately. Retain its state and passphrase for future updates or teardown.
 
 ```bash
@@ -51,7 +63,7 @@ python3 -m venv venv
 venv/bin/pip install -r requirements.txt
 ```
 
-For unattended SSH in CI, use a dedicated deployment key with an empty passphrase stored in the repository secret. If the project has an existing GitHub OIDC provider, set `oidcProviderArn` to its ARN before creating the stack. For email alerts set `alertEmail` to the intended recipient and confirm the SNS subscription. Preview changes before applying.
+If the project has an existing GitHub OIDC provider, set `oidcProviderArn` to its ARN before creating the stack. For email alerts set `alertEmail` to the intended recipient and confirm the SNS subscription. Preview changes before applying.
 
 ```bash
 pulumi preview
@@ -70,7 +82,6 @@ In the repo’s **Settings → Secrets and variables → Actions**, set the foll
 | Type | GitHub name | Value |
 | --- | --- | --- |
 | Secret | DEPLOY_ROLE_ARN | Pulumi output `role` |
-| Secret | DEPLOY_SSH_KEY | Dedicated deployment private key, including header and footer |
 | Secret | SSH_KNOWN_HOSTS | The EC2 instance ID, a space, and the verified SSH public host key |
 | Variable | INSTANCE_ID | Output `instance` |
 | Variable | SITE_BUCKET | Output `bucket` |
@@ -89,7 +100,7 @@ Push to main or run **Actions → Week 5 build and deploy → Run workflow**. Pu
 * The viewer connection uses HTTPS. The CloudFront to EC2 origin hop uses HTTP in this assignment configuration. Use a trusted origin certificate and an HTTPS-only origin before using sensitive data.
 * RDS has no public endpoint access or internet route. Its security group admits PostgreSQL only from the backend security group. The database and instance volumes are encrypted.
 * The EC2 instance profile reads two named SecureString parameters, writes to the application log group and host metric namespace, and registers with Session Manager. RDS manages the administrator credential in Secrets Manager. Files containing runtime credentials are root-readable only.
-* The deploy role trusts the named repo on main. It has access to the site bucket, one CloudFront distribution, the instance’s SSH session document, and the alert topic. The SSH key grants administrative deployment access on this dedicated host. Protect main and access to Actions secrets.
+* The deploy role trusts the named repo on main. It has access to the site bucket, one CloudFront distribution, the instance’s SSH session document, and the alert topic. The runner authorizes its temporary SSH key using EC2 Instance Connect on this instance for the ubuntu user. Protect main and access to Actions secrets.
 * CloudWatch Logs stores API request status and latency, plus frontend load success or failure events, for 14 days. RDS exports PostgreSQL logs. In **Metrics → WD1450/Week5**, graph the sum of Requests for throughput and average or p95 Latency for response time.
 * Alarms cover 5% API errors, EC2 status check failures, CPU at 80%, memory and disk at 85%, RDS CPU at 80%, and 20 database connections. Failed pipelines publish a separate SNS notification. Email delivery requires a confirmed subscription.
 

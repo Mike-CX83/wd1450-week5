@@ -29,7 +29,11 @@ case "$action" in
     image="week5-api:$sha"
     docker image inspect "$image" >/dev/null
     previous=$(docker inspect --format '{{.Config.Image}}' week5-api 2>/dev/null || true)
-    if [[ "$previous" == "$image" ]]; then exit 0; fi
+    if [[ "$previous" == "$image" ]]; then
+      # A retry of this release did not replace the running image.
+      rm -f "$state/$sha.previous"
+      exit 0
+    fi
     printf '%s' "$previous" >"$state/$sha.previous"
     docker rm -f week5-api >/dev/null 2>&1 || true
     trap 'restore' ERR

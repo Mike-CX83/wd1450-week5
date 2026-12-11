@@ -138,6 +138,7 @@ deploy = aws.iam.Role("actions", assume_role_policy=policy([{"Effect":"Allow","P
 aws.iam.RolePolicy("actions-policy",role=deploy.id,policy=policy([
     allow("s3:ListBucket",site.arn),allow(["s3:GetObject","s3:PutObject","s3:DeleteObject"],pulumi.Output.concat(site.arn,"/*")),
     allow(["cloudfront:CreateInvalidation","cloudfront:GetInvalidation"],cdn.arn),
+    allow("ec2-instance-connect:SendSSHPublicKey",host.arn,Condition={"StringEquals":{"ec2:osuser":"ubuntu"}}),
     allow("ssm:StartSession",[host.arn,"arn:aws:ssm:us-east-2::document/AWS-StartSSHSession"]),
     allow(["ssm:TerminateSession","ssm:ResumeSession"],f"arn:aws:ssm:us-east-2:{account}:session/${{aws:userid}}-*"),
     allow("sns:Publish",topic.arn)

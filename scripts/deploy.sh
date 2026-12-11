@@ -4,8 +4,13 @@ set -Eeuo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 host="ubuntu@$INSTANCE_ID"
-ssh_opts=(-i "$SSH_KEY_FILE" -o BatchMode=yes -o StrictHostKeyChecking=yes
+# Authorize the runner key for this host, then reuse one verified SSH session.
+aws ec2-instance-connect send-ssh-public-key --instance-id "$INSTANCE_ID" --instance-os-user ubuntu \
+  --ssh-public-key "file://$SSH_KEY_FILE.pub" --query Success --output json | jq -e '. == true'
+ssh_opts=(-o "ControlPath=$tmp/mux" -o ControlMaster=auto -o ControlPersist=15m -i "$SSH_KEY_FILE" -o BatchMode=yes -o StrictHostKeyChecking=yes
   -o "UserKnownHostsFile=$SSH_HOSTS_FILE" -o "ProxyCommand=aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p")
+ssh "${ssh_opts[@]}" -MNf "$host"
+trap 'ssh -S "$tmp/mux" -O exit "$host" 2>/dev/null || true; rm -rf "$tmp"' EXIT
 remote() { ssh "${ssh_opts[@]}" "$host" "$@"; }
 invalidate() {
   local id
