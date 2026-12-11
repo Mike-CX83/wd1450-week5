@@ -1,0 +1,28 @@
+services:
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cloudlab
+      POSTGRES_USER: cloudlab
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:?set LOCAL_DB_PASSWORD}
+    volumes:
+      - ./backend/src/db-init.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U cloudlab"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  backend:
+    build: backend
+    depends_on:
+      database: {condition: service_healthy}
+    environment:
+      DB_HOST: database
+      DB_NAME: cloudlab
+      DB_USER: cloudlab
+      DB_PASSWORD: ${LOCAL_DB_PASSWORD}
+    ports: ["127.0.0.1:8080:8080"]
+  frontend:
+    build: frontend
+    depends_on: [backend]
+    ports: ["127.0.0.1:3000:3000"]

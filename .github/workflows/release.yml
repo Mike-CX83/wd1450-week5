@@ -1,0 +1,104 @@
+name: Week 5 build and deploy
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      LOCAL_DB_PASSWORD: ephemeral-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and test React
+        working-directory: frontend
+        run: npm ci && npm test && npm run build
+      - name: Start the local stack
+        run: docker compose up -d --build --wait
+      - name: Run API tests against PostgreSQL
+        run: |
+          docker compose exec -T backend node --version
+          docker build --target build -t week5-tests backend
+          docker run --rm --network "$(docker inspect "$(docker compose ps -q backend)" --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}')" \
+            -e DB_HOST=database -e DB_NAME=cloudlab -e DB_USER=cloudlab -e DB_PASSWORD="$LOCAL_DB_PASSWORD" \
+            -v "$PWD/backend/test.cjs:/app/test.cjs:ro" week5-tests node --test test.cjs
+      - name: Verify the browser and save the local screenshot
+        run: |
+          curl -fsS --retry 12 --retry-all-errors http://localhost:3000/api/data | jq -e 'length==3'
+          scripts/capture.sh http://localhost:3000 "$PWD/evidence/Week5_Local.png"
+      - name: Package the tested build
+        run: |
+          mkdir -p artifacts/web
+          cp -r frontend/dist/. artifacts/web/
+          docker tag "$(docker compose images -q backend)" "week5-api:$GITHUB_SHA"
+          docker save "week5-api:$GITHUB_SHA" -o artifacts/api.tar
+      - uses: actions/upload-artifact@v4
+        with: {name: release, path: artifacts, retention-days: 3}
+      - uses: actions/upload-artifact@v4
+        with: {name: Week5-local-screenshot, path: evidence, retention-days: 30}
+      - if: always()
+        run: docker compose down -v
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    concurrency:
+      group: week5-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions: {contents: read, id-token: write}
+    env:
+      AWS_REGION: us-east-2
+      INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+      BUCKET: ${{ vars.SITE_BUCKET }}
+      DISTRIBUTION: ${{ vars.CLOUDFRONT_ID }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: release, path: artifacts}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+          allowed-account-ids: '763502980324'
+      - name: Install Session Manager plugin if needed
+        run: |
+          if ! command -v session-manager-plugin; then
+            curl -fsSL https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb -o "$RUNNER_TEMP/session-manager.deb"
+            sudo dpkg -i "$RUNNER_TEMP/session-manager.deb"
+          fi
+      - name: Release the images and static assets
+        env:
+          PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOST: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          export SSH_KEY_FILE="$RUNNER_TEMP/week5.key" SSH_HOSTS_FILE="$RUNNER_TEMP/week5.hosts"
+          trap 'rm -f "$SSH_KEY_FILE" "$SSH_HOSTS_FILE"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" >"$SSH_KEY_FILE"
+          printf '%s\n' "$KNOWN_HOST" >"$SSH_HOSTS_FILE"
+          bash scripts/deploy.sh
+      - name: Capture the hosted application
+        run: scripts/capture.sh "$SITE_URL/" "$PWD/evidence/Week5_Hosted.png"
+      - uses: actions/upload-artifact@v4
+        with: {name: Week5-hosted-screenshot, path: evidence, retention-days: 30}
+  notify-failure:
+    needs: [verify, deploy]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true' && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    permissions: {id-token: write, contents: read}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.DEPLOY_ROLE_ARN }}
+          aws-region: us-east-2
+          allowed-account-ids: '763502980324'
+      - env:
+          ALERT_TOPIC: ${{ vars.ALERT_TOPIC }}
+        run: aws sns publish --topic-arn "$ALERT_TOPIC" --subject 'WD1450 Week 5 pipeline failed' --message "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

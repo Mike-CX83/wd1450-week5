@@ -1,0 +1,7 @@
+{
+  "name": "wd1450-week5-frontend",
+  "private": true,
+  "scripts": {"build": "tsc --noEmit && node build.mjs", "test": "node --experimental-strip-types --test src/api.test.ts"},
+  "dependencies": {"react": "19.2.6", "react-dom": "19.2.6"},
+  "devDependencies": {"@types/react": "19.2.14", "@types/react-dom": "19.2.3", "typescript": "5.9.3", "esbuild": "0.25.12"}
+}

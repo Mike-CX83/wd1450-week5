@@ -1,0 +1,6 @@
+{
+  "name":"wd1450-week5-api","private":true,
+  "scripts":{"build":"tsc","start":"node dist/index.js","test":"npm run build && node --test test.cjs"},
+  "dependencies":{"express":"5.3.0","pg":"8.23.1"},
+  "devDependencies":{"@types/express":"5.0.6","@types/pg":"8.23.1","@types/node":"22.20.5","typescript":"5.9.3"}
+}

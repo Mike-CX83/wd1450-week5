@@ -1,0 +1,6 @@
+name: wd1450-week5
+runtime:
+  name: python
+  options:
+    virtualenv: venv
+description: Week 5 React, Express and PostgreSQL infrastructure
